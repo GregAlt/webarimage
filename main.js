@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {discoLightsFragmentShader, discoLightsVertexShader} from "./discolights.js";
 import {loadGLTF} from "./loader.js";
 import {createOneShotTracker} from "./oneshottracker.js";
 
@@ -38,50 +39,23 @@ document.addEventListener('DOMContentLoaded', () => {
   anchorObject.visible = false;
   anchorObject.matrixAutoUpdate = false;
   scene.add(anchorObject);
-  const checkerPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(3, 3),
+
+  const discoLightPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(6, 3),
     new THREE.ShaderMaterial({
       uniforms: {uTime: {value: 0}},
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
-      vertexShader: `
-        varying vec2 vPlanePosition;
-        void main() {
-          vPlanePosition = position.xy;
-          vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * viewMatrix * worldPosition;
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        varying vec2 vPlanePosition;
-        void main() {
-          float t = uTime * 0.001;
-          vec2 p = vPlanePosition;
-          vec3 color = vec3(0.0);
-          float coverage = 0.0;
-          for (int i = 0; i < 18; i++) {
-            float fi = float(i);
-            vec2 center = vec2(
-              sin(t * 0.45 + fi * 2.1),
-              cos(t * 0.37 + fi * 1.7)
-            ) * 1.15;
-            float spot = 1.0 - smoothstep(0.12, 0.28, length(p - center));
-            vec3 hue = 0.5 + 0.5 * cos(6.28318 * (fi / 18.0 + vec3(0.0, 0.33, 0.67)));
-            color += hue * spot;
-            coverage += spot;
-          }
-          gl_FragColor = vec4(color, min(coverage * 0.6, 0.9));
-        }
-      `,
+      vertexShader: discoLightsVertexShader,
+      fragmentShader: discoLightsFragmentShader,
     })
   );
-  checkerPlane.position.set(0, 1.5, -2);
+  discoLightPlane.position.set(-1.5, 1.5, -2);
   modelOrientation.rotation.set(-Math.PI / 2, 0, 0)
   anchorObject.add(modelOrientation);
-  modelOrientation.add(checkerPlane);
+  modelOrientation.add(discoLightPlane);
 
   const axesHelper = new THREE.AxesHelper(1.0);
   anchorObject.add(axesHelper); 
@@ -96,7 +70,7 @@ document.addEventListener('DOMContentLoaded', () => {
       camera.lookAt(0, 0, 0);
       anchorObject.visible = true;
       renderer.setAnimationLoop(time => {
-        checkerPlane.material.uniforms.uTime.value = time;
+        discoLightPlane.material.uniforms.uTime.value = time;
         renderer.render(scene, camera);
       });
       status.textContent = 'Rendering scene without tracking.';
@@ -137,7 +111,7 @@ document.addEventListener('DOMContentLoaded', () => {
         : 'Point the camera at the poster to scan it once.';
 
       renderer.setAnimationLoop((time, frame) => {
-        checkerPlane.material.uniforms.uTime.value = time;
+        discoLightPlane.material.uniforms.uTime.value = time;
         if (frame && !anchorSet) {
           const referenceSpace = renderer.xr.getReferenceSpace();
           if (referenceSpace) {
