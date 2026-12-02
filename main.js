@@ -181,7 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!imageTrackingEnabled) {
         oneShotTracker.init(session);
       }
-      trackingPrompt.textContent = 'Keep the entire QR code in view. Move close enough for it to look clear and sharp, then hold steady.';
+      trackingPrompt.textContent = 'Keep entire QR code in view. Move close enough for it to look clear, then hold steady.';
       trackingPrompt.hidden = false;
 
       renderer.setAnimationLoop((time, frame) => {
