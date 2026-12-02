@@ -8,6 +8,13 @@ export const discoLightsVertexShader = `
 `;
 
 export const discoLightsFragmentShader = `
+// Temporary performance test: comment out this define to restore animated discs.
+#define DISCO_LIGHTS_PERFORMANCE_TEST
+#ifdef DISCO_LIGHTS_PERFORMANCE_TEST
+  void main() {
+    gl_FragColor = vec4(0.35, 0.18, 0.55, 0.18);
+  }
+#else
   uniform float uTime;
   varying vec2 vPlanePosition;
 
@@ -57,4 +64,5 @@ export const discoLightsFragmentShader = `
     float coverage = patternA.a + patternB.a + patternC.a;
     gl_FragColor = vec4(accumulatedLight, min(coverage * 0.6, 0.9));
   }
+#endif
 `;
