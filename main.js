@@ -3,7 +3,7 @@ import {discoLightsFragmentShader, discoLightsVertexShader} from "./discolights.
 import {loadGLTF} from "./loader.js";
 import {createOneShotTracker} from "./oneshottracker.js";
 
-const ENABLE_TRACKING = false;//true;
+const ENABLE_TRACKING = true;
 
 const createSnowmanRig = snowmanScene => {
   const snowmanMesh = snowmanScene.getObjectByName('snowman_body');
