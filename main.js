@@ -26,15 +26,14 @@ document.addEventListener('DOMContentLoaded', () => {
   let session;
   let bgMusic;
   let anchorSet = false;
-  const updateMusicPlayback = () => {
-    if (!bgMusic) return;
-    if (document.hidden || (session && session.visibilityState !== 'visible')) {
-      bgMusic.pause();
-    } else {
-      bgMusic.play().catch(err => console.warn('Audio blocked:', err));
-    }
+  const pauseMusic = () => {
+    if (bgMusic) bgMusic.pause();
   };
-  document.addEventListener('visibilitychange', updateMusicPlayback);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseMusic();
+  });
+  window.addEventListener('blur', pauseMusic);
+  window.addEventListener('pagehide', pauseMusic);
 
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local');
@@ -118,7 +117,10 @@ document.addEventListener('DOMContentLoaded', () => {
         status.textContent = 'AR session ended.';
       });
       await renderer.xr.setSession(session);
-      session.addEventListener('visibilitychange', updateMusicPlayback);
+      const activeSession = session;
+      activeSession.addEventListener('visibilitychange', () => {
+        if (activeSession.visibilityState !== 'visible') pauseMusic();
+      });
       if (!imageTrackingEnabled) {
         oneShotTracker.init(session);
       }
@@ -169,7 +171,7 @@ document.addEventListener('DOMContentLoaded', () => {
               bgMusic.loop = true;
               bgMusic.volume = 0.75;
               bgMusic.currentTime = 35;
-              updateMusicPlayback();
+              bgMusic.play().catch(err => console.warn('Audio blocked:', err));
             }
           }
         }
