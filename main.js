@@ -99,7 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
   scene.add(anchorObject);
 
   const discoLightPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(6, 3),
+    new THREE.PlaneGeometry(4, 3),
     new THREE.ShaderMaterial({
       uniforms: {uTime: {value: 0}},
       transparent: true,
