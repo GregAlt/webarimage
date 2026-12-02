@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {loadGLTF} from "./loader.js";
 import {createOneShotTracker} from "./oneshottracker.js";
 
-const ENABLE_TRACKING = true;
+const ENABLE_TRACKING = false;//true;
 
 document.addEventListener('DOMContentLoaded', () => {
   const startButton = document.getElementById('start-button');
@@ -46,19 +46,19 @@ document.addEventListener('DOMContentLoaded', () => {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       vertexShader: `
-        varying vec3 vWorldPosition;
+        varying vec2 vPlanePosition;
         void main() {
+          vPlanePosition = position.xy;
           vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-          vWorldPosition = worldPosition.xyz;
           gl_Position = projectionMatrix * viewMatrix * worldPosition;
         }
       `,
       fragmentShader: `
         uniform float uTime;
-        varying vec3 vWorldPosition;
+        varying vec2 vPlanePosition;
         void main() {
           float t = uTime * 0.001;
-          vec2 p = vWorldPosition.xz;
+          vec2 p = vPlanePosition;
           vec3 color = vec3(0.0);
           float coverage = 0.0;
           for (int i = 0; i < 18; i++) {
