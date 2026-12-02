@@ -24,7 +24,17 @@ document.addEventListener('DOMContentLoaded', () => {
   const oneShotTracker = createOneShotTracker(renderer, qrWidthWithoutBorderInMeters);
   let imageBitmap;
   let session;
+  let bgMusic;
   let anchorSet = false;
+  const updateMusicPlayback = () => {
+    if (!bgMusic) return;
+    if (document.hidden || (session && session.visibilityState !== 'visible')) {
+      bgMusic.pause();
+    } else {
+      bgMusic.play().catch(err => console.warn('Audio blocked:', err));
+    }
+  };
+  document.addEventListener('visibilitychange', updateMusicPlayback);
 
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local');
@@ -57,8 +67,8 @@ document.addEventListener('DOMContentLoaded', () => {
   anchorObject.add(modelOrientation);
   modelOrientation.add(discoLightPlane);
 
-  const axesHelper = new THREE.AxesHelper(1.0);
-  anchorObject.add(axesHelper); 
+  // const axesHelper = new THREE.AxesHelper(1.0);
+  // anchorObject.add(axesHelper); 
 
   const start = async () => {
     startButton.disabled = true;
@@ -96,6 +106,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       session.addEventListener('end', () => {
+        if (bgMusic) {
+          bgMusic.pause();
+          bgMusic = null;
+        }
+        session = null;
         anchorSet = false;
         oneShotTracker.reset();
         anchorObject.visible = false;
@@ -103,6 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
         status.textContent = 'AR session ended.';
       });
       await renderer.xr.setSession(session);
+      session.addEventListener('visibilitychange', updateMusicPlayback);
       if (!imageTrackingEnabled) {
         oneShotTracker.init(session);
       }
@@ -149,11 +165,11 @@ document.addEventListener('DOMContentLoaded', () => {
               anchorObject.visible = true;
               status.textContent = imageTrackingEnabled ? 'Poster anchored.' : 'QR detected; fallback anchor set.';
 
-              const bgMusic = new Audio('Disco Santa Claus - Raindolls- 1978.mp3');
+              bgMusic = new Audio('Disco Santa Claus - Raindolls- 1978.mp3');
               bgMusic.loop = true;
               bgMusic.volume = 0.75;
               bgMusic.currentTime = 35;
-              bgMusic.play().catch(err => console.warn('Audio blocked:', err));
+              updateMusicPlayback();
             }
           }
         }
