@@ -78,8 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
       `,
     })
   );
-  checkerPlane.rotation.x = -Math.PI / 2;
-  checkerPlane.position.set(0, -2, -1.5);
+  checkerPlane.position.set(0, 1.5, -2);
   modelOrientation.rotation.set(-Math.PI / 2, 0, 0)
   anchorObject.add(modelOrientation);
   modelOrientation.add(checkerPlane);
