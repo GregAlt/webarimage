@@ -53,7 +53,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.body.appendChild(renderer.domElement);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0xbbbbff, 1));
-  scene.add(new THREE.AmbientLight(0xffffff, 1));
   const signLight = new THREE.DirectionalLight(0xffffff, 1.5);
   signLight.position.set(0, 2, 2);
   scene.add(signLight);
@@ -216,6 +215,15 @@ document.addEventListener('DOMContentLoaded', () => {
     modelOrientation.add(snowman.scene);
     sign.scene.scale.set(1.2, 1.2, 1.2);    
     sign.scene.position.set(0, -0.2, 0);
+    sign.scene.traverse(object => {
+      if (!object.isMesh) return;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      materials.forEach(material => {
+        if (material.name === 'Material.001' || material.name === 'Material.002') {
+          material.color.multiplyScalar(2);
+        }
+      });
+    });
     modelOrientation.add(sign.scene);
     startButton.disabled = false;
     status.textContent = ENABLE_TRACKING ? 'Ready to start AR.' : 'Preparing scene...';
