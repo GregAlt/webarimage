@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {loadGLTF} from "./loader.js";
 import {createOneShotTracker} from "./oneshottracker.js";
 
-const ENABLE_TRACKING = false;//true;
+const ENABLE_TRACKING = true;
 
 document.addEventListener('DOMContentLoaded', () => {
   const startButton = document.getElementById('start-button');
