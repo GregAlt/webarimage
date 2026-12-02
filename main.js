@@ -33,12 +33,19 @@ document.addEventListener('DOMContentLoaded', () => {
     bgMusic.load();
     bgMusic = null;
   };
+  const stopSession = () => {
+    stopMusic();
+    if (!session) return;
+    const activeSession = session;
+    session = null;
+    activeSession.end().catch(error => console.warn('Unable to end background AR session:', error));
+  };
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopMusic();
+    if (document.hidden) stopSession();
   });
-  window.addEventListener('blur', stopMusic);
-  window.addEventListener('pagehide', stopMusic);
-  document.addEventListener('freeze', stopMusic);
+  window.addEventListener('blur', stopSession);
+  window.addEventListener('pagehide', stopSession);
+  document.addEventListener('freeze', stopSession);
 
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local');
@@ -121,7 +128,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await renderer.xr.setSession(session);
       const activeSession = session;
       activeSession.addEventListener('visibilitychange', () => {
-        if (activeSession.visibilityState !== 'visible') stopMusic();
+        if (activeSession.visibilityState !== 'visible') stopSession();
       });
       if (!imageTrackingEnabled) {
         oneShotTracker.init(session);
@@ -133,7 +140,8 @@ document.addEventListener('DOMContentLoaded', () => {
       renderer.setAnimationLoop((time, frame) => {
         discoLightPlane.material.uniforms.uTime.value = time;
         if (document.hidden || (session && session.visibilityState !== 'visible')) {
-          stopMusic();
+          stopSession();
+          return;
         }
         if (frame && !anchorSet) {
           const referenceSpace = renderer.xr.getReferenceSpace();
