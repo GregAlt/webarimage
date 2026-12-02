@@ -31,9 +31,21 @@ const createSnowmanAnimator = snowmanScene => {
 document.addEventListener('DOMContentLoaded', () => {
   const startButton = document.getElementById('start-button');
   const status = document.getElementById('status');
+  const welcome = document.getElementById('welcome');
+  let sceneReady = false;
+  let arSupported = !ENABLE_TRACKING;
+  let supportCheckComplete = !ENABLE_TRACKING;
+  const updateStartAvailability = () => {
+    const canStart = sceneReady && (!ENABLE_TRACKING || (supportCheckComplete && arSupported));
+    startButton.disabled = !canStart;
+    if (!supportCheckComplete && ENABLE_TRACKING) return;
+    if (ENABLE_TRACKING && !arSupported) return;
+    status.textContent = canStart
+      ? (ENABLE_TRACKING ? 'Ready to start AR.' : 'Ready to render the scene.')
+      : (ENABLE_TRACKING ? 'Preparing AR...' : 'Preparing the scene...');
+  };
   if (!ENABLE_TRACKING) {
     startButton.textContent = 'Render scene';
-    status.textContent = 'Preparing scene...';
   }
   const targetWidthInMeters = 0.168;
   const qrWidthWithoutBorderInMeters = 0.068; // measured from black pixel to black pixel
@@ -106,6 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const start = async () => {
     startButton.disabled = true;
+    welcome.hidden = true;
     if (!ENABLE_TRACKING) {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
@@ -146,8 +159,9 @@ document.addEventListener('DOMContentLoaded', () => {
         anchorSet = false;
         oneShotTracker.reset();
         anchorObject.visible = false;
-        startButton.disabled = false;
-        status.textContent = 'AR session ended.';
+        welcome.hidden = false;
+        startButton.disabled = !sceneReady || !arSupported;
+        status.textContent = 'AR session ended. Tap Start AR to try again.';
       });
       await renderer.xr.setSession(session);
       const activeSession = session;
@@ -157,9 +171,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!imageTrackingEnabled) {
         oneShotTracker.init(session);
       }
-      status.textContent = imageTrackingEnabled
-        ? 'Point the camera at the poster to place the snowman.'
-        : 'Point the camera at the poster to scan it once.';
+      status.textContent = 'Keep the entire QR code in view. Move close enough for it to look clear and sharp, then hold steady.';
 
       renderer.setAnimationLoop((time, frame) => {
         discoLightPlane.material.uniforms.uTime.value = time;
@@ -218,12 +230,47 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     } catch (error) {
       console.error('Unable to start WebXR AR:', error);
-      status.textContent = `Unable to start AR: ${error.message}`;
-      startButton.disabled = false;
+      welcome.hidden = false;
+      status.textContent = error.name === 'NotAllowedError'
+        ? 'Camera or AR access was denied. Allow access in site settings, then tap Start AR to try again.'
+        : `Unable to start AR: ${error.message}`;
+      startButton.disabled = !sceneReady || !arSupported;
+    }
+  };
+
+  const checkARSupport = async () => {
+    if (!/Android/i.test(navigator.userAgent)) {
+      supportCheckComplete = true;
+      arSupported = false;
+      status.textContent = 'This experience requires an Android device.';
+      updateStartAvailability();
+      return;
+    }
+    if (!navigator.xr || typeof navigator.xr.isSessionSupported !== 'function') {
+      supportCheckComplete = true;
+      arSupported = false;
+      status.textContent = 'WebXR AR is unavailable in this browser. Try Chrome on Android.';
+      updateStartAvailability();
+      return;
+    }
+    try {
+      arSupported = await navigator.xr.isSessionSupported('immersive-ar');
+      supportCheckComplete = true;
+      if (!arSupported) {
+        status.textContent = 'WebXR AR is not supported on this device. Try a compatible Android phone in Chrome.';
+      }
+      updateStartAvailability();
+    } catch (error) {
+      console.error('Unable to check WebXR AR support:', error);
+      supportCheckComplete = true;
+      arSupported = false;
+      status.textContent = 'Unable to check AR support. Try Chrome on Android and reload.';
+      updateStartAvailability();
     }
   };
 
   startButton.addEventListener('click', start);
+  if (ENABLE_TRACKING) checkARSupport();
 
   Promise.all([
     loadGLTF('./snowman-rigged.glb'),
@@ -252,8 +299,8 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
     modelOrientation.add(sign.scene);
-    startButton.disabled = false;
-    status.textContent = ENABLE_TRACKING ? 'Ready to start AR.' : 'Preparing scene...';
+    sceneReady = true;
+    updateStartAvailability();
     if (!ENABLE_TRACKING) start();
   }).catch(error => {
     console.error('Unable to prepare the AR scene:', error);

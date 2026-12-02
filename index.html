@@ -11,16 +11,35 @@
         }
       }
     </script>
-    <script src="./main.js?v=16" type="module"></script>
+    <script src="./main.js?v=17" type="module"></script>
     <style>
       html, body {position: relative; margin: 0; width: 100%; height: 100%; overflow: hidden}
-      #start-button, #status {position: fixed; z-index: 1; left: 50%; transform: translateX(-50%); font: 16px sans-serif}
-      #start-button {top: 1rem; padding: 0.75rem 1rem}
-      #status {top: 4.5rem; color: white; text-shadow: 0 1px 3px black; text-align: center}
+      #welcome {
+        position: fixed; z-index: 1; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        box-sizing: border-box; width: min(30rem, calc(100% - 2rem)); max-height: calc(100% - 2rem);
+        overflow: auto; padding: 1.25rem; border-radius: 0.75rem;
+        background: rgba(0, 0, 0, 0.82); color: white;
+        font: 16px/1.45 sans-serif; text-align: center;
+      }
+      #welcome h1 {margin: 0 0 0.75rem; font-size: 1.35rem}
+      #welcome p {margin: 0.6rem 0}
+      #start-button {width: 100%; margin-top: 0.5rem; padding: 0.75rem 1rem; font: inherit}
+      #status {
+        position: fixed; z-index: 1; top: 1rem; left: 50%; transform: translateX(-50%);
+        max-width: calc(100% - 2rem); color: white; font: 16px/1.4 sans-serif;
+        text-shadow: 0 1px 3px black; text-align: center;
+      }
+      [hidden] {display: none !important}
     </style>
   </head>
   <body>
-    <button id="start-button" disabled>Start AR</button>
-    <div id="status">Preparing AR...</div>
+    <section id="welcome">
+      <h1>Snowman AR</h1>
+      <p>Requires an Android phone and a browser with WebXR AR support. Chrome is recommended.</p>
+      <p>Tap Start AR and allow camera and AR tracking access if prompted.</p>
+      <p>Keep the entire QR code in view. Move close enough for it to look clear and sharp, then hold steady.</p>
+      <button id="start-button" disabled>Start AR</button>
+    </section>
+    <div id="status" role="status" aria-live="polite">Checking Android and AR support...</div>
   </body>
 </html>
