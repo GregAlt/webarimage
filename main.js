@@ -26,14 +26,19 @@ document.addEventListener('DOMContentLoaded', () => {
   let session;
   let bgMusic;
   let anchorSet = false;
-  const pauseMusic = () => {
-    if (bgMusic) bgMusic.pause();
+  const stopMusic = () => {
+    if (!bgMusic) return;
+    bgMusic.pause();
+    bgMusic.removeAttribute('src');
+    bgMusic.load();
+    bgMusic = null;
   };
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pauseMusic();
+    if (document.hidden) stopMusic();
   });
-  window.addEventListener('blur', pauseMusic);
-  window.addEventListener('pagehide', pauseMusic);
+  window.addEventListener('blur', stopMusic);
+  window.addEventListener('pagehide', stopMusic);
+  document.addEventListener('freeze', stopMusic);
 
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local');
@@ -105,10 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       session.addEventListener('end', () => {
-        if (bgMusic) {
-          bgMusic.pause();
-          bgMusic = null;
-        }
+        stopMusic();
         session = null;
         anchorSet = false;
         oneShotTracker.reset();
@@ -119,7 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await renderer.xr.setSession(session);
       const activeSession = session;
       activeSession.addEventListener('visibilitychange', () => {
-        if (activeSession.visibilityState !== 'visible') pauseMusic();
+        if (activeSession.visibilityState !== 'visible') stopMusic();
       });
       if (!imageTrackingEnabled) {
         oneShotTracker.init(session);
@@ -130,6 +132,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       renderer.setAnimationLoop((time, frame) => {
         discoLightPlane.material.uniforms.uTime.value = time;
+        if (document.hidden || (session && session.visibilityState !== 'visible')) {
+          stopMusic();
+        }
         if (frame && !anchorSet) {
           const referenceSpace = renderer.xr.getReferenceSpace();
           if (referenceSpace) {
