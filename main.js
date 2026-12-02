@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {discoLightsFragmentShader, discoLightsVertexShader} from "./discolights.js?v=3";
+import {discoLightsFragmentShader, discoLightsVertexShader} from "./discolights.js?v=4";
 import {loadGLTF} from "./loader.js";
 import {createOneShotTracker} from "./oneshottracker.js";
 

@@ -9,7 +9,7 @@ export const discoLightsVertexShader = `
 
 export const discoLightsFragmentShader = `
 // Temporary performance test: comment out this define to restore animated discs.
-#define DISCO_LIGHTS_PERFORMANCE_TEST
+//#define DISCO_LIGHTS_PERFORMANCE_TEST
 #ifdef DISCO_LIGHTS_PERFORMANCE_TEST
   void main() {
     gl_FragColor = vec4(0.35, 0.18, 0.55, 0.18);
@@ -36,11 +36,15 @@ export const discoLightsFragmentShader = `
     vec2 cell = (point - offset) / cellSize;
     vec2 cellId = floor(cell);
     vec2 localPosition = (fract(cell) - 0.5) * cellSize;
+    float distanceSquared = dot(localPosition, localPosition);
+    const float maxDiscExtent = 0.22 + 0.12;
+    if (distanceSquared >= maxDiscExtent * maxDiscExtent) return vec4(0.0);
+
     vec2 repeatingCellId = mod(cellId, vec2(8.0));
     float cellRandom = hash21(repeatingCellId + vec2(seed, seed * 2.17));
     float radius = mix(0.13, 0.22, cellRandom);
     float hue = fract(cellRandom * 3.71 + seed * 0.137);
-    float edgeFade = 1.0 - smoothstep(radius, radius + 0.12, length(localPosition));
+    float edgeFade = 1.0 - smoothstep(radius, radius + 0.12, sqrt(distanceSquared));
     return vec4(hueToRgb(hue) * edgeFade, edgeFade);
   }
 
