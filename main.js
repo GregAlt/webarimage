@@ -2,9 +2,15 @@ import * as THREE from 'three';
 import {loadGLTF} from "./loader.js";
 import {createOneShotTracker} from "./oneshottracker.js";
 
+const ENABLE_TRACKING = true;
+
 document.addEventListener('DOMContentLoaded', () => {
   const startButton = document.getElementById('start-button');
   const status = document.getElementById('status');
+  if (!ENABLE_TRACKING) {
+    startButton.textContent = 'Render scene';
+    status.textContent = 'Preparing scene...';
+  }
   const targetWidthInMeters = 0.168;
   const qrWidthWithoutBorderInMeters = 0.068; // measured from black pixel to black pixel
   const targetOffsetInMeters = -0.04;
@@ -32,6 +38,48 @@ document.addEventListener('DOMContentLoaded', () => {
   anchorObject.visible = false;
   anchorObject.matrixAutoUpdate = false;
   scene.add(anchorObject);
+  const checkerPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(3, 3),
+    new THREE.ShaderMaterial({
+      uniforms: {uTime: {value: 0}},
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        varying vec3 vWorldPosition;
+        void main() {
+          vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+          vWorldPosition = worldPosition.xyz;
+          gl_Position = projectionMatrix * viewMatrix * worldPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vWorldPosition;
+        void main() {
+          float t = uTime * 0.001;
+          vec2 p = vWorldPosition.xz;
+          vec3 color = vec3(0.0);
+          float coverage = 0.0;
+          for (int i = 0; i < 18; i++) {
+            float fi = float(i);
+            vec2 center = vec2(
+              sin(t * 0.45 + fi * 2.1),
+              cos(t * 0.37 + fi * 1.7)
+            ) * 1.15;
+            float spot = 1.0 - smoothstep(0.12, 0.28, length(p - center));
+            vec3 hue = 0.5 + 0.5 * cos(6.28318 * (fi / 18.0 + vec3(0.0, 0.33, 0.67)));
+            color += hue * spot;
+            coverage += spot;
+          }
+          gl_FragColor = vec4(color, min(coverage * 0.6, 0.9));
+        }
+      `,
+    })
+  );
+  checkerPlane.rotation.x = -Math.PI / 2;
+  checkerPlane.position.set(0, -2, -1.5);
+  anchorObject.add(checkerPlane);
   modelOrientation.rotation.set(-Math.PI / 2, 0, 0)
   anchorObject.add(modelOrientation);
 
@@ -40,6 +88,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const start = async () => {
     startButton.disabled = true;
+    if (!ENABLE_TRACKING) {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      camera.position.set(0, 5, 0);
+      camera.up.set(0, 0, -1);
+      camera.lookAt(0, 0, 0);
+      anchorObject.visible = true;
+      renderer.setAnimationLoop(time => {
+        checkerPlane.material.uniforms.uTime.value = time;
+        renderer.render(scene, camera);
+      });
+      status.textContent = 'Rendering scene without tracking.';
+      return;
+    }
+
     status.textContent = 'Starting AR...';
     
     try {
@@ -74,6 +137,7 @@ document.addEventListener('DOMContentLoaded', () => {
         : 'Point the camera at the poster to scan it once.';
 
       renderer.setAnimationLoop((time, frame) => {
+        checkerPlane.material.uniforms.uTime.value = time;
         if (frame && !anchorSet) {
           const referenceSpace = renderer.xr.getReferenceSpace();
           if (referenceSpace) {
@@ -134,12 +198,12 @@ document.addEventListener('DOMContentLoaded', () => {
   Promise.all([
     loadGLTF('./snowman.glb'),
     loadGLTF('./sign.glb'),
-    (async () => {
+    ENABLE_TRACKING ? (async () => {
       const image = new Image();
       image.src = './QR-For-Tracking.png';
       await image.decode();
       return createImageBitmap(image);
-    })(),
+    })() : Promise.resolve(null),
   ]).then(([snowman, sign, bitmap]) => {
     imageBitmap = bitmap;
     snowman.scene.scale.set(1, 1, 1); // gltf snowman is 1.6083m or about 5'3" tall, origin at center of base
@@ -149,9 +213,12 @@ document.addEventListener('DOMContentLoaded', () => {
     sign.scene.position.set(0, -0.2, 0);
     modelOrientation.add(sign.scene);
     startButton.disabled = false;
-    status.textContent = 'Ready to start AR.';
+    status.textContent = ENABLE_TRACKING ? 'Ready to start AR.' : 'Preparing scene...';
+    if (!ENABLE_TRACKING) start();
   }).catch(error => {
     console.error('Unable to prepare the AR scene:', error);
-    status.textContent = `Unable to prepare AR: ${error.message}`;
+    status.textContent = ENABLE_TRACKING
+      ? `Unable to prepare AR: ${error.message}`
+      : `Unable to prepare scene: ${error.message}`;
   });
 });
