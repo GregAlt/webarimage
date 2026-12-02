@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import {discoLightsFragmentShader, discoLightsVertexShader} from "./discolights.js";
+import {discoLightsFragmentShader, discoLightsVertexShader} from "./discolights.js?v=2";
 import {loadGLTF} from "./loader.js";
 import {createOneShotTracker} from "./oneshottracker.js";
 
-const ENABLE_TRACKING = true;
+const ENABLE_TRACKING = false;//true;
 
 const createSnowmanAnimator = snowmanScene => {
   const middlePivot = snowmanScene.getObjectByName('snowman_middle_pivot');

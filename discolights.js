@@ -10,39 +10,51 @@ export const discoLightsVertexShader = `
 export const discoLightsFragmentShader = `
   uniform float uTime;
   varying vec2 vPlanePosition;
-  void main() {
-    const int numDiscs = 30;
-    const float timeScale = 0.003;
-    const float horizontalSpread = 3.0;
-    const float horizontalSpeed = 0.45;
-    const float horizontalPhaseStep = 2.1;
-    const float horizontalSway = 1.15;
-    const float verticalSpeed = 0.37;
-    const float verticalPhaseStep = 1.7;
-    const float verticalSway = 1.15;
-    const vec2 discFadeRadii = vec2(0.12, 0.28);
-    const float hueCycle = 6.28318;
-    const vec3 huePhaseOffsets = vec3(0.0, 0.33, 0.67);
-    const float opacityScale = 0.6;
-    const float maxOpacity = 0.9;
 
-    // Scale the millisecond timestamp into the shader's animation clock.
-    float animationTime = uTime * timeScale;
-    vec2 planePoint = vPlanePosition;
-    vec3 accumulatedLight = vec3(0.0);
-    float coverage = 0.0;
-    for (int i = 0; i < numDiscs; i++) {
-      float discIndex = float(i);
-      vec2 discCenter = vec2(
-        (discIndex / float(numDiscs - 1) - 0.5) * horizontalSpread +
-          sin(animationTime * horizontalSpeed + discIndex * horizontalPhaseStep) * horizontalSway,
-        cos(animationTime * verticalSpeed + discIndex * verticalPhaseStep) * verticalSway
-      );
-      float edgeFade = 1.0 - smoothstep(discFadeRadii.x, discFadeRadii.y, length(planePoint - discCenter));
-      vec3 discColor = 0.5 + 0.5 * cos(hueCycle * (discIndex / float(numDiscs) + huePhaseOffsets));
-      accumulatedLight += discColor * edgeFade;
-      coverage += edgeFade;
-    }
-    gl_FragColor = vec4(accumulatedLight, min(coverage * opacityScale, maxOpacity));
+  float hash21(vec2 point) {
+    point = fract(point * vec2(123.34, 456.21));
+    point += vec2(dot(point, point + vec2(45.32)));
+    return fract(point.x * point.y);
+  }
+
+  vec3 hueToRgb(float hue) {
+    return clamp(
+      abs(fract(vec3(hue) + vec3(0.0, 0.666667, 0.333333)) * 6.0 - 3.0) - 1.0,
+      0.0,
+      1.0
+    );
+  }
+
+  vec4 discPattern(vec2 point, vec2 cellSize, vec2 offset, float seed) {
+    vec2 cell = (point - offset) / cellSize;
+    vec2 cellId = floor(cell);
+    vec2 localPosition = (fract(cell) - 0.5) * cellSize;
+    vec2 repeatingCellId = mod(cellId, vec2(8.0));
+    float cellRandom = hash21(repeatingCellId + vec2(seed, seed * 2.17));
+    float radius = mix(0.13, 0.22, cellRandom);
+    float hue = fract(cellRandom * 3.71 + seed * 0.137);
+    float edgeFade = 1.0 - smoothstep(radius, radius + 0.12, length(localPosition));
+    return vec4(hueToRgb(hue) * edgeFade, edgeFade);
+  }
+
+  void main() {
+    float animationTime = uTime * 0.001;
+    vec2 travel = vec2(animationTime * 0.72, animationTime * 0.6);
+    vec4 patternA = discPattern(vPlanePosition, vec2(1.5, 1.3), travel, 1.0);
+    vec4 patternB = discPattern(
+      vPlanePosition,
+      vec2(1.7, 1.15),
+      vec2(-travel.x * 0.82, travel.y * 1.25) + vec2(0.65, 0.35),
+      3.0
+    );
+    vec4 patternC = discPattern(
+      vPlanePosition,
+      vec2(1.3, 1.5),
+      travel * 1.12 + vec2(0.3, 0.75),
+      5.0
+    );
+    vec3 accumulatedLight = patternA.rgb + patternB.rgb + patternC.rgb;
+    float coverage = patternA.a + patternB.a + patternC.a;
+    gl_FragColor = vec4(accumulatedLight, min(coverage * 0.6, 0.9));
   }
 `;
