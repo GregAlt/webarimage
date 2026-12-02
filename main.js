@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
       vertexShader: `
         varying vec2 vPlanePosition;
         void main() {
@@ -79,9 +80,9 @@ document.addEventListener('DOMContentLoaded', () => {
   );
   checkerPlane.rotation.x = -Math.PI / 2;
   checkerPlane.position.set(0, -2, -1.5);
-  anchorObject.add(checkerPlane);
   modelOrientation.rotation.set(-Math.PI / 2, 0, 0)
   anchorObject.add(modelOrientation);
+  modelOrientation.add(checkerPlane);
 
   const axesHelper = new THREE.AxesHelper(1.0);
   anchorObject.add(axesHelper); 
