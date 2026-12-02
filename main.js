@@ -32,6 +32,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const startButton = document.getElementById('start-button');
   const status = document.getElementById('status');
   const welcome = document.getElementById('welcome');
+  const xrOverlay = document.getElementById('xr-overlay');
+  const trackingPrompt = document.getElementById('tracking-prompt');
   let sceneReady = false;
   let arSupported = !ENABLE_TRACKING;
   let supportCheckComplete = !ENABLE_TRACKING;
@@ -119,6 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const start = async () => {
     startButton.disabled = true;
     welcome.hidden = true;
+    trackingPrompt.hidden = true;
     if (!ENABLE_TRACKING) {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
@@ -142,23 +145,30 @@ document.addEventListener('DOMContentLoaded', () => {
         throw new Error('WebXR is not available in this browser.');
       }
 
-      session = await navigator.xr.requestSession('immersive-ar', {
-        optionalFeatures: ['image-tracking', 'camera-access'],
+      const xrSession = await navigator.xr.requestSession('immersive-ar', {
+        optionalFeatures: ['image-tracking', 'camera-access', 'dom-overlay'],
+        domOverlay: {root: xrOverlay},
         trackedImages: [{image: imageBitmap, widthInMeters: targetWidthInMeters}],
       });
-      const imageTrackingEnabled = session.enabledFeatures?.includes('image-tracking') ?? false;
-      const cameraAccessEnabled = session.enabledFeatures?.includes('camera-access') ?? false;
+      const imageTrackingEnabled = xrSession.enabledFeatures?.includes('image-tracking') ?? false;
+      const cameraAccessEnabled = xrSession.enabledFeatures?.includes('camera-access') ?? false;
+      if (!xrSession.domOverlayState) {
+        await xrSession.end();
+        throw new Error('This browser cannot display the scanning prompt during AR.');
+      }
       if (!imageTrackingEnabled && !cameraAccessEnabled) {
-        await session.end();
+        await xrSession.end();
         throw new Error('This browser must enable WebXR image-tracking or camera-access to track the QR poster.');
       }
 
+      session = xrSession;
       session.addEventListener('end', () => {
         stopMusic();
         session = null;
         anchorSet = false;
         oneShotTracker.reset();
         anchorObject.visible = false;
+        trackingPrompt.hidden = true;
         welcome.hidden = false;
         startButton.disabled = !sceneReady || !arSupported;
         status.textContent = 'AR session ended. Tap Start AR to try again.';
@@ -171,7 +181,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!imageTrackingEnabled) {
         oneShotTracker.init(session);
       }
-      status.textContent = 'Keep the entire QR code in view. Move close enough for it to look clear and sharp, then hold steady.';
+      trackingPrompt.textContent = 'Keep the entire QR code in view. Move close enough for it to look clear and sharp, then hold steady.';
+      trackingPrompt.hidden = false;
 
       renderer.setAnimationLoop((time, frame) => {
         discoLightPlane.material.uniforms.uTime.value = time;
@@ -215,6 +226,7 @@ document.addEventListener('DOMContentLoaded', () => {
               anchorObject.matrixWorldNeedsUpdate = true;
               anchorSet = true;
               anchorObject.visible = true;
+              trackingPrompt.hidden = true;
               status.textContent = imageTrackingEnabled ? 'Poster anchored.' : 'QR detected; fallback anchor set.';
 
               bgMusic = new Audio('Disco Santa Claus - Raindolls- 1978.mp3');
@@ -230,6 +242,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     } catch (error) {
       console.error('Unable to start WebXR AR:', error);
+      trackingPrompt.hidden = true;
       welcome.hidden = false;
       status.textContent = error.name === 'NotAllowedError'
         ? 'Camera or AR access was denied. Allow access in site settings, then tap Start AR to try again.'
