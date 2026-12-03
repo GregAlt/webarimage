@@ -6,7 +6,7 @@ export const loadGLTF = (path) => {
     const loader = new GLTFLoader();
     loader.load(path, (gltf) => {
       resolve(gltf);
-    });
+    }, undefined, reject);
   });
 }
 

@@ -60,7 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const anchorObject = new THREE.Group();
   const modelOrientation = new THREE.Group();
   const oneShotTracker = createOneShotTracker(renderer, qrWidthWithoutBorderInMeters);
-  let imageBitmap;
+  let trackingImage;
   let session;
   let bgMusic;
   let updateSnowman;
@@ -82,7 +82,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopSession();
   });
-  window.addEventListener('blur', stopSession);
   window.addEventListener('pagehide', stopSession);
   document.addEventListener('freeze', stopSession);
 
@@ -149,7 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const xrSession = await navigator.xr.requestSession('immersive-ar', {
         optionalFeatures: ['image-tracking', 'camera-access', 'dom-overlay'],
         domOverlay: {root: xrOverlay},
-        trackedImages: [{image: imageBitmap, widthInMeters: targetWidthInMeters}],
+        trackedImages: [{image: trackingImage, widthInMeters: targetWidthInMeters}],
       });
       const imageTrackingEnabled = xrSession.enabledFeatures?.includes('image-tracking') ?? false;
       const cameraAccessEnabled = xrSession.enabledFeatures?.includes('camera-access') ?? false;
@@ -198,11 +197,18 @@ document.addEventListener('DOMContentLoaded', () => {
             let anchorMatrix = null;
             if (imageTrackingEnabled) {
               const imageResult = frame.getImageTrackingResults().find(
-                result => result.index === 0 && result.trackingState === 'tracked'
+                result => result.index === 0
+                  && (result.trackingState === 'tracked' || result.trackingState === 'emulated')
               );
               const pose = imageResult && frame.getPose(imageResult.imageSpace, referenceSpace);
               if (pose) {
-                anchorMatrix = new THREE.Matrix4().fromArray(pose.transform.matrix);
+                const matrix = pose.transform.matrix;
+                const isIdentity = matrix.every(
+                  (value, index) => Math.abs(value - (index % 5 === 0 ? 1 : 0)) < 1e-6
+                );
+                if (!isIdentity) {
+                  anchorMatrix = new THREE.Matrix4().fromArray(matrix);
+                }
               }
             } else {
               anchorMatrix = oneShotTracker.detect(time, frame, referenceSpace);
@@ -290,10 +296,21 @@ document.addEventListener('DOMContentLoaded', () => {
       const image = new Image();
       image.src = './QR-For-Tracking.png';
       await image.decode();
+      if (window.VLaunch?.platform === 'ios') {
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          throw new Error('Unable to prepare the QR image for AR tracking.');
+        }
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, canvas.width, canvas.height);
+      }
       return createImageBitmap(image);
     })() : Promise.resolve(null),
-  ]).then(([snowman, sign, bitmap]) => {
-    imageBitmap = bitmap;
+  ]).then(([snowman, sign, loadedTrackingImage]) => {
+    trackingImage = loadedTrackingImage;
     updateSnowman = createSnowmanAnimator(snowman.scene);
     snowman.scene.scale.set(1, 1, 1); // gltf snowman is 1.6083m or about 5'3" tall, origin at center of base
     snowman.scene.position.set(-1, -0.2, -1);
