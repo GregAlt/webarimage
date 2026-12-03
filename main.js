@@ -72,6 +72,17 @@ document.addEventListener('DOMContentLoaded', () => {
     bgMusic.load();
     bgMusic = null;
   };
+  const primeMusic = () => {
+    const music = bgMusic = new Audio('Disco Santa Claus - Raindolls- 1978.mp3');
+    music.loop = true;
+    music.volume = 0.75;
+    music.play().then(() => {
+      if (!anchorSet) {
+        music.pause();
+        music.currentTime = 0;
+      }
+    }).catch(error => console.warn('Audio unlock failed:', error));
+  };
   const stopSession = () => {
     stopMusic();
     if (!session) return;
@@ -145,6 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
         throw new Error(WEBXR_UNAVAILABLE_MESSAGE);
       }
 
+      primeMusic();
       const xrSession = await navigator.xr.requestSession('immersive-ar', {
         optionalFeatures: ['image-tracking', 'camera-access', 'dom-overlay'],
         domOverlay: {root: xrOverlay},
@@ -236,9 +248,6 @@ document.addEventListener('DOMContentLoaded', () => {
               trackingPrompt.hidden = true;
               status.textContent = imageTrackingEnabled ? 'Poster anchored.' : 'QR detected; fallback anchor set.';
 
-              bgMusic = new Audio('Disco Santa Claus - Raindolls- 1978.mp3');
-              bgMusic.loop = true;
-              bgMusic.volume = 0.75;
               bgMusic.currentTime = 35;
               bgMusic.play().catch(err => console.warn('Audio blocked:', err));
             }
@@ -248,6 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderer.render(scene, camera);
       });
     } catch (error) {
+      stopMusic();
       console.error('Unable to start WebXR AR:', error);
       trackingPrompt.hidden = true;
       welcome.hidden = false;
