@@ -4,6 +4,7 @@ import {loadGLTF} from "./loader.js";
 import {createOneShotTracker} from "./oneshottracker.js";
 
 const ENABLE_TRACKING = true;
+const WEBXR_UNAVAILABLE_MESSAGE = 'WebXR AR is unavailable. On Android, use WebXR-compatible browser. On iOS, open through Variant Launch.';
 
 const createSnowmanAnimator = snowmanScene => {
   const middlePivot = snowmanScene.getObjectByName('snowman_middle_pivot');
@@ -142,7 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     try {
       if (!navigator.xr) {
-        throw new Error('WebXR is not available in this browser.');
+        throw new Error(WEBXR_UNAVAILABLE_MESSAGE);
       }
 
       const xrSession = await navigator.xr.requestSession('immersive-ar', {
@@ -154,11 +155,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const cameraAccessEnabled = xrSession.enabledFeatures?.includes('camera-access') ?? false;
       if (!xrSession.domOverlayState) {
         await xrSession.end();
-        throw new Error('This browser cannot display the scanning prompt during AR.');
+        throw new Error(WEBXR_UNAVAILABLE_MESSAGE);
       }
       if (!imageTrackingEnabled && !cameraAccessEnabled) {
         await xrSession.end();
-        throw new Error('This browser must enable WebXR image-tracking or camera-access to track the QR poster.');
+        throw new Error(WEBXR_UNAVAILABLE_MESSAGE);
       }
 
       session = xrSession;
@@ -244,25 +245,22 @@ document.addEventListener('DOMContentLoaded', () => {
       console.error('Unable to start WebXR AR:', error);
       trackingPrompt.hidden = true;
       welcome.hidden = false;
-      status.textContent = error.name === 'NotAllowedError'
-        ? 'Camera or AR access was denied. Allow access in site settings, then tap Start AR to try again.'
-        : `Unable to start AR: ${error.message}`;
+      if (error.name === 'NotAllowedError') {
+        status.textContent = 'Camera or AR access was denied. Allow access in site settings, then tap Start AR to try again.';
+      } else if (error.name === 'NotSupportedError' || error.message === WEBXR_UNAVAILABLE_MESSAGE) {
+        status.textContent = WEBXR_UNAVAILABLE_MESSAGE;
+      } else {
+        status.textContent = `Unable to start AR: ${error.message}`;
+      }
       startButton.disabled = !sceneReady || !arSupported;
     }
   };
 
   const checkARSupport = async () => {
-    if (!/Android/i.test(navigator.userAgent)) {
-      supportCheckComplete = true;
-      arSupported = false;
-      status.textContent = 'This experience requires an Android device.';
-      updateStartAvailability();
-      return;
-    }
     if (!navigator.xr || typeof navigator.xr.isSessionSupported !== 'function') {
       supportCheckComplete = true;
       arSupported = false;
-      status.textContent = 'WebXR AR is unavailable in this browser. Try Chrome on Android.';
+      status.textContent = WEBXR_UNAVAILABLE_MESSAGE;
       updateStartAvailability();
       return;
     }
@@ -270,14 +268,14 @@ document.addEventListener('DOMContentLoaded', () => {
       arSupported = await navigator.xr.isSessionSupported('immersive-ar');
       supportCheckComplete = true;
       if (!arSupported) {
-        status.textContent = 'WebXR AR is not supported on this device. Try a compatible Android phone in Chrome.';
+        status.textContent = WEBXR_UNAVAILABLE_MESSAGE;
       }
       updateStartAvailability();
     } catch (error) {
       console.error('Unable to check WebXR AR support:', error);
       supportCheckComplete = true;
       arSupported = false;
-      status.textContent = 'Unable to check AR support. Try Chrome on Android and reload.';
+      status.textContent = WEBXR_UNAVAILABLE_MESSAGE;
       updateStartAvailability();
     }
   };
