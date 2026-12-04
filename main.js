@@ -158,6 +158,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       primeMusic();
       const xrSession = await navigator.xr.requestSession('immersive-ar', {
+        requiredFeatures: [],
         optionalFeatures: ['image-tracking', 'camera-access', 'dom-overlay'],
         domOverlay: {root: xrOverlay},
         trackedImages: [{image: trackingImage, widthInMeters: targetWidthInMeters}],
