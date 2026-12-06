@@ -271,7 +271,18 @@ document.addEventListener('DOMContentLoaded', () => {
       trackingPrompt.hidden = true;
       welcome.hidden = false;
       const errorName = error?.name;
-      const errorMessage = error?.message || (typeof error === 'string' ? error : 'The WebXR runtime provided no error details.');
+      let errorMessage;
+      if (error === null) {
+        errorMessage = 'WebXR rejected with null (no error details).';
+      } else if (error === undefined) {
+        errorMessage = 'WebXR rejected with undefined (no rejection reason).';
+      } else if (typeof error === 'string') {
+        errorMessage = error;
+      } else {
+        errorMessage = (typeof error?.message === 'string' && error.message)
+          || (typeof error?.error === 'string' && error.error)
+          || 'The WebXR runtime provided no error details.';
+      }
       if (errorName === 'NotAllowedError') {
         status.textContent = 'Camera or AR access was denied. Allow access in site settings, then tap Start AR to try again.';
       } else if (errorName === 'NotSupportedError' || errorMessage === WEBXR_UNAVAILABLE_MESSAGE) {
