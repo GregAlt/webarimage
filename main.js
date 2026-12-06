@@ -150,19 +150,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     status.textContent = 'Starting AR...';
-    
+    let startupStage = 'checking WebXR support';
+
     try {
       if (!navigator.xr) {
         throw new Error(WEBXR_UNAVAILABLE_MESSAGE);
       }
 
       primeMusic();
+      startupStage = 'navigator.xr.requestSession';
       const xrSession = await navigator.xr.requestSession('immersive-ar', {
         requiredFeatures: [],
         optionalFeatures: ['image-tracking', 'camera-access', 'dom-overlay'],
         domOverlay: {root: xrOverlay},
         trackedImages: [{image: trackingImage, widthInMeters: targetWidthInMeters}],
       });
+      startupStage = 'validating AR session';
       const imageTrackingEnabled = xrSession.enabledFeatures?.includes('image-tracking') ?? false;
       const cameraAccessEnabled = xrSession.enabledFeatures?.includes('camera-access') ?? false;
       if (!xrSession.domOverlayState) {
@@ -174,6 +177,7 @@ document.addEventListener('DOMContentLoaded', () => {
         throw new Error(WEBXR_UNAVAILABLE_MESSAGE);
       }
 
+      startupStage = 'addEventListener(end)';
       session = xrSession;
       session.addEventListener('end', () => {
         stopMusic();
@@ -186,17 +190,21 @@ document.addEventListener('DOMContentLoaded', () => {
         startButton.disabled = !sceneReady || !arSupported;
         status.textContent = 'AR session ended. Tap Start AR to try again.';
       });
+      startupStage = 'connecting AR session to renderer';
       await renderer.xr.setSession(session);
       const activeSession = session;
+      startupStage = 'addEventListener(visibilitychange)';
       activeSession.addEventListener('visibilitychange', () => {
         if (activeSession.visibilityState !== 'visible') stopSession();
       });
       if (!imageTrackingEnabled) {
+        startupStage = 'oneShotTracker.init';
         oneShotTracker.init(session);
       }
       trackingPrompt.textContent = 'Keep entire QR code in view. Move close enough for it to look clear, then hold steady.';
       trackingPrompt.hidden = false;
 
+      startupStage = 'renderer.setAnimationLoop';
       renderer.setAnimationLoop((time, frame) => {
         discoLightPlane.material.uniforms.uTime.value = time;
         updateSnowman(time);
@@ -258,16 +266,18 @@ document.addEventListener('DOMContentLoaded', () => {
         renderer.render(scene, camera);
       });
     } catch (error) {
-      stopMusic();
-      console.error('Unable to start WebXR AR:', error);
+      stopSession();
+      console.error(`Unable to start WebXR AR while ${startupStage}:`, error);
       trackingPrompt.hidden = true;
       welcome.hidden = false;
-      if (error.name === 'NotAllowedError') {
+      const errorName = error?.name;
+      const errorMessage = error?.message || (typeof error === 'string' ? error : 'The WebXR runtime provided no error details.');
+      if (errorName === 'NotAllowedError') {
         status.textContent = 'Camera or AR access was denied. Allow access in site settings, then tap Start AR to try again.';
-      } else if (error.name === 'NotSupportedError' || error.message === WEBXR_UNAVAILABLE_MESSAGE) {
+      } else if (errorName === 'NotSupportedError' || errorMessage === WEBXR_UNAVAILABLE_MESSAGE) {
         status.textContent = WEBXR_UNAVAILABLE_MESSAGE;
       } else {
-        status.textContent = `Unable to start AR: ${error.message}`;
+        status.textContent = `Unable to start AR while ${startupStage}: ${errorMessage}`;
       }
       startButton.disabled = !sceneReady || !arSupported;
     }
@@ -307,18 +317,43 @@ document.addEventListener('DOMContentLoaded', () => {
       const image = new Image();
       image.src = './QR-For-Tracking.png';
       await image.decode();
-      if (window.VLaunch?.platform === 'ios') {
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d');
-        if (!context) {
-          throw new Error('Unable to prepare the QR image for AR tracking.');
-        }
-        context.drawImage(image, 0, 0);
-        return context.getImageData(0, 0, canvas.width, canvas.height);
+      if (!Number.isFinite(targetWidthInMeters) || targetWidthInMeters <= 0) {
+        throw new Error('tracking image physical width must be positive.');
       }
-      return createImageBitmap(image);
+      const maxImageDimension = 1024;
+      const scale = Math.min(
+        1,
+        maxImageDimension / Math.max(image.naturalWidth, image.naturalHeight)
+      );
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(image.naturalWidth * scale);
+      canvas.height = Math.round(image.naturalHeight * scale);
+      if (canvas.width <= 100 || canvas.height <= 100) {
+        throw new Error('tracking image dimensions must be greater than 100 pixels.');
+      }
+      const context = canvas.getContext('2d');
+      if (!context) {
+        throw new Error('Unable to prepare the QR image for AR tracking.');
+      }
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      if (
+        !(pixels instanceof Uint8ClampedArray) ||
+        pixels.length !== canvas.width * canvas.height * 4
+      ) {
+        throw new Error('The tracking image pixel data has an unexpected type or length.');
+      }
+      Object.defineProperties(pixels, {
+        width: {value: canvas.width},
+        height: {value: canvas.height},
+      });
+      if (pixels.width !== canvas.width || pixels.height !== canvas.height) {
+        throw new Error('The tracking image pixel data has unexpected dimensions.');
+      }
+      if (window.VLaunch?.platform === 'ios') {
+        return pixels;
+      }
+      return createImageBitmap(canvas);
     })() : Promise.resolve(null),
   ]).then(([snowman, sign, loadedTrackingImage]) => {
     trackingImage = loadedTrackingImage;
