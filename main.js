@@ -160,7 +160,7 @@ document.addEventListener('DOMContentLoaded', () => {
       primeMusic();
       startupStage = 'navigator.xr.requestSession';
       const xrSession = await navigator.xr.requestSession('immersive-ar', {
-        requiredFeatures: [],
+        requiredFeatures: ['local'],
         optionalFeatures: ['image-tracking', 'camera-access', 'dom-overlay'],
         domOverlay: {root: xrOverlay},
         trackedImages: [{image: trackingImage, widthInMeters: targetWidthInMeters}],
@@ -319,7 +319,10 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   startButton.addEventListener('click', start);
-  if (ENABLE_TRACKING) checkARSupport();
+  if (ENABLE_TRACKING) {
+    window.addEventListener('vlaunch-initialized', checkARSupport, {once: true});
+    checkARSupport();
+  }
 
   Promise.all([
     loadGLTF('./snowman-rigged.glb'),
