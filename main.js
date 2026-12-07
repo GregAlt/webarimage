@@ -170,11 +170,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const cameraAccessEnabled = xrSession.enabledFeatures?.includes('camera-access') ?? false;
       if (!xrSession.domOverlayState) {
         await xrSession.end();
-        throw new Error(WEBXR_UNAVAILABLE_MESSAGE);
+        throw new Error('The AR session started, but DOM overlay was not enabled.');
       }
       if (!imageTrackingEnabled && !cameraAccessEnabled) {
         await xrSession.end();
-        throw new Error(WEBXR_UNAVAILABLE_MESSAGE);
+        throw new Error('The AR session started, but neither image-tracking nor camera-access was enabled.');
       }
 
       startupStage = 'addEventListener(end)';
@@ -285,7 +285,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (errorName === 'NotAllowedError') {
         status.textContent = 'Camera or AR access was denied. Allow access in site settings, then tap Start AR to try again.';
-      } else if (errorName === 'NotSupportedError' || errorMessage === WEBXR_UNAVAILABLE_MESSAGE) {
+      } else if (errorMessage === WEBXR_UNAVAILABLE_MESSAGE) {
         status.textContent = WEBXR_UNAVAILABLE_MESSAGE;
       } else {
         status.textContent = `Unable to start AR while ${startupStage}: ${errorMessage}`;
