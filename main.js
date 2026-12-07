@@ -49,23 +49,40 @@ document.addEventListener('DOMContentLoaded', () => {
     status.textContent = 'Requesting Quest headset camera permission...';
     let stream;
     let report;
+    const cameraRequestAttempts = [];
     const describeError = error => ({
       name: typeof error?.name === 'string' ? error.name : 'Error',
       message: typeof error?.message === 'string' ? error.message : String(error),
+      ...(typeof error?.constraint === 'string' ? {constraint: error.constraint} : {}),
     });
+    const requestCamera = async facingMode => {
+      try {
+        const result = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: facingMode === 'exact' ? {exact: 'environment'} : {ideal: 'environment'},
+            width: {ideal: 1280},
+            height: {ideal: 960},
+          },
+        });
+        cameraRequestAttempts.push({facingMode, success: true});
+        return result;
+      } catch (error) {
+        cameraRequestAttempts.push({facingMode, success: false, error: describeError(error)});
+        throw error;
+      }
+    };
 
     try {
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
         throw new Error('navigator.mediaDevices.getUserMedia is unavailable.');
       }
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: {exact: 'environment'},
-          width: {ideal: 1280},
-          height: {ideal: 960},
-        },
-      });
+      try {
+        stream = await requestCamera('exact');
+      } catch (error) {
+        if (error?.name !== 'OverconstrainedError') throw error;
+        stream = await requestCamera('ideal');
+      }
       const track = stream.getVideoTracks()[0];
       if (!track) {
         throw new Error('The camera request returned no video track.');
@@ -88,6 +105,8 @@ document.addEventListener('DOMContentLoaded', () => {
         success: true,
         secureContext: window.isSecureContext,
         userAgent: navigator.userAgent,
+        cameraRequestAttempts,
+        note: 'An ideal environment-facing request does not guarantee that the selected camera is the passthrough camera.',
         stream: {
           active: stream.active,
           videoTrackCount: stream.getVideoTracks().length,
@@ -113,12 +132,16 @@ document.addEventListener('DOMContentLoaded', () => {
         success: false,
         secureContext: window.isSecureContext,
         userAgent: navigator.userAgent,
+        cameraRequestAttempts,
         error: describeError(error),
       };
       status.textContent = `Quest camera probe failed: ${report.error.message}`;
     } finally {
       if (stream) {
         stream.getTracks().forEach(track => track.stop());
+      }
+      if (report?.success && cameraRequestAttempts.length > 1) {
+        status.textContent = 'Camera probe completed using a fallback request; passthrough is not confirmed. See the report.';
       }
       questCameraReport.textContent = JSON.stringify(report, null, 2);
       questCameraTestButton.disabled = false;
