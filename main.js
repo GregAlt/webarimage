@@ -168,10 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
       startupStage = 'validating AR session';
       const imageTrackingEnabled = xrSession.enabledFeatures?.includes('image-tracking') ?? false;
       const cameraAccessEnabled = xrSession.enabledFeatures?.includes('camera-access') ?? false;
-      if (!xrSession.domOverlayState) {
-        await xrSession.end();
-        throw new Error('The AR session started, but DOM overlay was not enabled.');
-      }
+      const domOverlayEnabled = Boolean(xrSession.domOverlayState);
       if (!imageTrackingEnabled && !cameraAccessEnabled) {
         await xrSession.end();
         throw new Error('The AR session started, but neither image-tracking nor camera-access was enabled.');
@@ -202,7 +199,7 @@ document.addEventListener('DOMContentLoaded', () => {
         oneShotTracker.init(session);
       }
       trackingPrompt.textContent = 'Keep entire QR code in view. Move close enough for it to look clear, then hold steady.';
-      trackingPrompt.hidden = false;
+      trackingPrompt.hidden = !domOverlayEnabled;
 
       startupStage = 'renderer.setAnimationLoop';
       renderer.setAnimationLoop((time, frame) => {
