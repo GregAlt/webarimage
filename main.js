@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {discoLightsFragmentShader, discoLightsVertexShader} from "./discolights.js?v=4";
 import {loadGLTF} from "./loader.js";
 import {createOneShotTracker} from "./oneshottracker.js";
+import {createQuestCameraQRTracker} from "./questcameraqrtracker.js?v=1";
 
 const ENABLE_TRACKING = true;
 const WEBXR_UNAVAILABLE_MESSAGE = 'WebXR AR is unavailable. On Android, use WebXR-compatible browser. On iOS, open through Variant Launch.';
@@ -58,6 +59,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const describeTrack = (track, requestedDeviceId = null) => {
       const {deviceId, groupId, ...settings} = track.getSettings();
       const {deviceId: deviceIdConstraint, ...constraints} = track.getConstraints();
+      const {deviceId: capabilityDeviceId, groupId: capabilityGroupId, ...capabilities} =
+        typeof track.getCapabilities === 'function' ? track.getCapabilities() : {};
       return {
         label: track.label,
         readyState: track.readyState,
@@ -71,9 +74,11 @@ document.addEventListener('DOMContentLoaded', () => {
           ...constraints,
           deviceIdConstraintPresent: Boolean(deviceIdConstraint),
         },
-        capabilities: typeof track.getCapabilities === 'function'
-          ? track.getCapabilities()
-          : null,
+        capabilities: {
+          ...capabilities,
+          deviceIdPresent: Boolean(capabilityDeviceId),
+          groupIdPresent: Boolean(capabilityGroupId),
+        },
       };
     };
     const requestCamera = async facingMode => {
@@ -224,6 +229,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const anchorObject = new THREE.Group();
   const modelOrientation = new THREE.Group();
   const oneShotTracker = createOneShotTracker(renderer, qrWidthWithoutBorderInMeters);
+  const questCameraQRTracker = createQuestCameraQRTracker(qrWidthWithoutBorderInMeters);
   let trackingImage;
   let session;
   let bgMusic;
@@ -249,6 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const stopSession = () => {
     stopMusic();
+    questCameraQRTracker.stop();
     if (!session) return;
     const activeSession = session;
     session = null;
@@ -332,8 +339,9 @@ document.addEventListener('DOMContentLoaded', () => {
       startupStage = 'validating AR session';
       const imageTrackingEnabled = xrSession.enabledFeatures?.includes('image-tracking') ?? false;
       const cameraAccessEnabled = xrSession.enabledFeatures?.includes('camera-access') ?? false;
+      const questCameraTracking = isQuestBrowser && !imageTrackingEnabled && !cameraAccessEnabled;
       const domOverlayEnabled = Boolean(xrSession.domOverlayState);
-      if (!imageTrackingEnabled && !cameraAccessEnabled) {
+      if (!imageTrackingEnabled && !cameraAccessEnabled && !questCameraTracking) {
         await xrSession.end();
         throw new Error('The AR session started, but neither image-tracking nor camera-access was enabled.');
       }
@@ -345,6 +353,7 @@ document.addEventListener('DOMContentLoaded', () => {
         session = null;
         anchorSet = false;
         oneShotTracker.reset();
+        questCameraQRTracker.stop();
         anchorObject.visible = false;
         trackingPrompt.hidden = true;
         welcome.hidden = false;
@@ -358,12 +367,20 @@ document.addEventListener('DOMContentLoaded', () => {
       activeSession.addEventListener('visibilitychange', () => {
         if (activeSession.visibilityState !== 'visible') stopSession();
       });
-      if (!imageTrackingEnabled) {
+      if (questCameraTracking) {
+        startupStage = 'starting Quest camera QR tracker';
+        await questCameraQRTracker.start();
+      } else if (!imageTrackingEnabled) {
         startupStage = 'oneShotTracker.init';
         oneShotTracker.init(session);
       }
-      trackingPrompt.textContent = 'Keep entire QR code in view. Move close enough for it to look clear, then hold steady.';
+      trackingPrompt.textContent = questCameraTracking
+        ? 'Quest QR placement is approximate. Keep the entire QR code in view and hold steady.'
+        : 'Keep entire QR code in view. Move close enough for it to look clear, then hold steady.';
       trackingPrompt.hidden = !domOverlayEnabled;
+      if (questCameraTracking) {
+        status.textContent = 'Quest camera active; searching for QR code with approximate calibration.';
+      }
 
       startupStage = 'renderer.setAnimationLoop';
       renderer.setAnimationLoop((time, frame) => {
@@ -392,6 +409,8 @@ document.addEventListener('DOMContentLoaded', () => {
                   anchorMatrix = new THREE.Matrix4().fromArray(matrix);
                 }
               }
+            } else if (questCameraTracking) {
+              anchorMatrix = questCameraQRTracker.detect(time, frame, referenceSpace);
             } else {
               anchorMatrix = oneShotTracker.detect(time, frame, referenceSpace);
             }
@@ -414,9 +433,16 @@ document.addEventListener('DOMContentLoaded', () => {
               anchorObject.matrix.copy(anchorMatrix);
               anchorObject.matrixWorldNeedsUpdate = true;
               anchorSet = true;
+              if (questCameraTracking) {
+                questCameraQRTracker.stop();
+              }
               anchorObject.visible = true;
               trackingPrompt.hidden = true;
-              status.textContent = imageTrackingEnabled ? 'Poster anchored.' : 'QR detected; fallback anchor set.';
+              status.textContent = imageTrackingEnabled
+                ? 'Poster anchored.'
+                : questCameraTracking
+                  ? 'QR detected; approximate Quest anchor set.'
+                  : 'QR detected; fallback anchor set.';
 
               bgMusic.currentTime = 35;
               bgMusic.play().catch(err => console.warn('Audio blocked:', err));
