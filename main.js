@@ -35,9 +35,95 @@ document.addEventListener('DOMContentLoaded', () => {
   const welcome = document.getElementById('welcome');
   const xrOverlay = document.getElementById('xr-overlay');
   const trackingPrompt = document.getElementById('tracking-prompt');
+  const questCameraTestButton = document.getElementById('quest-camera-test');
+  const questCameraReport = document.getElementById('quest-camera-report');
+  const isQuestBrowser = /OculusBrowser/i.test(navigator.userAgent);
   let sceneReady = false;
   let arSupported = !ENABLE_TRACKING;
   let supportCheckComplete = !ENABLE_TRACKING;
+  questCameraTestButton.hidden = !isQuestBrowser;
+  questCameraTestButton.addEventListener('click', async () => {
+    questCameraTestButton.disabled = true;
+    questCameraReport.hidden = false;
+    questCameraReport.textContent = 'Requesting the Quest headset camera...';
+    status.textContent = 'Requesting Quest headset camera permission...';
+    let stream;
+    let report;
+    const describeError = error => ({
+      name: typeof error?.name === 'string' ? error.name : 'Error',
+      message: typeof error?.message === 'string' ? error.message : String(error),
+    });
+
+    try {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        throw new Error('navigator.mediaDevices.getUserMedia is unavailable.');
+      }
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: {exact: 'environment'},
+          width: {ideal: 1280},
+          height: {ideal: 960},
+        },
+      });
+      const track = stream.getVideoTracks()[0];
+      if (!track) {
+        throw new Error('The camera request returned no video track.');
+      }
+
+      const {deviceId, groupId, ...settings} = track.getSettings();
+      const cameraCapabilities = typeof track.getCapabilities === 'function'
+        ? track.getCapabilities()
+        : null;
+      let videoInputs;
+      try {
+        videoInputs = (await navigator.mediaDevices.enumerateDevices())
+          .filter(device => device.kind === 'videoinput')
+          .map(device => device.label);
+      } catch (error) {
+        videoInputs = {error: describeError(error)};
+      }
+
+      report = {
+        success: true,
+        secureContext: window.isSecureContext,
+        userAgent: navigator.userAgent,
+        stream: {
+          active: stream.active,
+          videoTrackCount: stream.getVideoTracks().length,
+          audioTrackCount: stream.getAudioTracks().length,
+          willBeStoppedAfterReport: true,
+        },
+        track: {
+          label: track.label,
+          readyState: track.readyState,
+          settings: {
+            ...settings,
+            deviceIdPresent: Boolean(deviceId),
+            groupIdPresent: Boolean(groupId),
+          },
+          constraints: track.getConstraints(),
+          capabilities: cameraCapabilities,
+        },
+        availableVideoInputs: videoInputs,
+      };
+      status.textContent = 'Quest camera probe complete; stream stopped. See the report below.';
+    } catch (error) {
+      report = {
+        success: false,
+        secureContext: window.isSecureContext,
+        userAgent: navigator.userAgent,
+        error: describeError(error),
+      };
+      status.textContent = `Quest camera probe failed: ${report.error.message}`;
+    } finally {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+      questCameraReport.textContent = JSON.stringify(report, null, 2);
+      questCameraTestButton.disabled = false;
+    }
+  });
   const updateStartAvailability = () => {
     const canStart = sceneReady && (!ENABLE_TRACKING || (supportCheckComplete && arSupported));
     startButton.disabled = !canStart;
