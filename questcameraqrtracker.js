@@ -65,6 +65,7 @@ function computeQRWorldMatrix(
 }
 
 export function createQuestCameraQRTracker(physicalWidthMeters) {
+  const isQuestBrowser = /OculusBrowser/i.test(navigator.userAgent);
   let stream = null;
   let video = null;
   let canvas = null;
@@ -87,6 +88,12 @@ export function createQuestCameraQRTracker(physicalWidthMeters) {
   };
 
   return {
+    shouldUseFallback(enabledFeatures) {
+      return isQuestBrowser
+        && !enabledFeatures?.includes('image-tracking')
+        && !enabledFeatures?.includes('camera-access');
+    },
+
     async start() {
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
         throw new Error('Quest camera tracking requires navigator.mediaDevices.getUserMedia.');

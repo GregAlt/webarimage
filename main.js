@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {discoLightsFragmentShader, discoLightsVertexShader} from "./discolights.js?v=4";
 import {loadGLTF} from "./loader.js";
 import {createOneShotTracker} from "./oneshottracker.js";
-import {createQuestCameraQRTracker} from "./questcameraqrtracker.js?v=1";
+import {createQuestCameraQRTracker} from "./questcameraqrtracker.js?v=2";
 
 const ENABLE_TRACKING = true;
 const WEBXR_UNAVAILABLE_MESSAGE = 'WebXR AR is unavailable. On Android, use WebXR-compatible browser. On iOS, open through Variant Launch.';
@@ -36,177 +36,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const welcome = document.getElementById('welcome');
   const xrOverlay = document.getElementById('xr-overlay');
   const trackingPrompt = document.getElementById('tracking-prompt');
-  const questCameraTestButton = document.getElementById('quest-camera-test');
-  const questCameraReport = document.getElementById('quest-camera-report');
-  const isQuestBrowser = /OculusBrowser/i.test(navigator.userAgent);
   let sceneReady = false;
   let arSupported = !ENABLE_TRACKING;
   let supportCheckComplete = !ENABLE_TRACKING;
-  questCameraTestButton.hidden = !isQuestBrowser;
-  questCameraTestButton.addEventListener('click', async () => {
-    questCameraTestButton.disabled = true;
-    questCameraReport.hidden = false;
-    questCameraReport.textContent = 'Requesting the Quest headset camera...';
-    status.textContent = 'Requesting Quest headset camera permission...';
-    let stream;
-    let report;
-    const cameraRequestAttempts = [];
-    const describeError = error => ({
-      name: typeof error?.name === 'string' ? error.name : 'Error',
-      message: typeof error?.message === 'string' ? error.message : String(error),
-      ...(typeof error?.constraint === 'string' ? {constraint: error.constraint} : {}),
-    });
-    const describeTrack = (track, requestedDeviceId = null) => {
-      const {deviceId, groupId, ...settings} = track.getSettings();
-      const {deviceId: deviceIdConstraint, ...constraints} = track.getConstraints();
-      const {deviceId: capabilityDeviceId, groupId: capabilityGroupId, ...capabilities} =
-        typeof track.getCapabilities === 'function' ? track.getCapabilities() : {};
-      return {
-        label: track.label,
-        readyState: track.readyState,
-        settings: {
-          ...settings,
-          deviceIdPresent: Boolean(deviceId),
-          deviceIdMatchesRequested: requestedDeviceId ? deviceId === requestedDeviceId : null,
-          groupIdPresent: Boolean(groupId),
-        },
-        constraints: {
-          ...constraints,
-          deviceIdConstraintPresent: Boolean(deviceIdConstraint),
-        },
-        capabilities: {
-          ...capabilities,
-          deviceIdPresent: Boolean(capabilityDeviceId),
-          groupIdPresent: Boolean(capabilityGroupId),
-        },
-      };
-    };
-    const requestCamera = async facingMode => {
-      try {
-        const result = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            facingMode: facingMode === 'exact' ? {exact: 'environment'} : {ideal: 'environment'},
-            width: {ideal: 1280},
-            height: {ideal: 960},
-          },
-        });
-        cameraRequestAttempts.push({facingMode, success: true});
-        return result;
-      } catch (error) {
-        cameraRequestAttempts.push({facingMode, success: false, error: describeError(error)});
-        throw error;
-      }
-    };
-
-    try {
-      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-        throw new Error('navigator.mediaDevices.getUserMedia is unavailable.');
-      }
-      try {
-        stream = await requestCamera('exact');
-      } catch (error) {
-        if (error?.name !== 'OverconstrainedError') throw error;
-        stream = await requestCamera('ideal');
-      }
-      const track = stream.getVideoTracks()[0];
-      if (!track) {
-        throw new Error('The camera request returned no video track.');
-      }
-
-      const selectedTrack = describeTrack(track);
-      const streamSummary = {
-        active: stream.active,
-        videoTrackCount: stream.getVideoTracks().length,
-        audioTrackCount: stream.getAudioTracks().length,
-        willBeStoppedAfterReport: true,
-      };
-      let availableVideoInputs;
-      let deviceProbes = [];
-      try {
-        const videoDevices = (await navigator.mediaDevices.enumerateDevices())
-          .filter(device => device.kind === 'videoinput');
-        availableVideoInputs = videoDevices.map((device, index) => ({
-          index,
-          label: device.label,
-        }));
-
-        stream.getTracks().forEach(track => track.stop());
-        stream = undefined;
-        for (const [index, device] of videoDevices.entries()) {
-          let deviceStream;
-          try {
-            if (!device.deviceId) {
-              throw new Error('The browser did not expose a deviceId for this camera.');
-            }
-            deviceStream = await navigator.mediaDevices.getUserMedia({
-              audio: false,
-              video: {
-                deviceId: {exact: device.deviceId},
-                width: {ideal: 1280},
-                height: {ideal: 960},
-              },
-            });
-            const deviceTrack = deviceStream.getVideoTracks()[0];
-            if (!deviceTrack) {
-              throw new Error('The camera request returned no video track.');
-            }
-            deviceProbes.push({
-              index,
-              label: device.label,
-              success: true,
-              track: describeTrack(deviceTrack, device.deviceId),
-              willBeStoppedAfterProbe: true,
-            });
-          } catch (error) {
-            deviceProbes.push({
-              index,
-              label: device.label,
-              success: false,
-              error: describeError(error),
-            });
-          } finally {
-            if (deviceStream) {
-              deviceStream.getTracks().forEach(track => track.stop());
-            }
-          }
-        }
-      } catch (error) {
-        availableVideoInputs = {error: describeError(error)};
-      }
-
-      report = {
-        success: true,
-        secureContext: window.isSecureContext,
-        userAgent: navigator.userAgent,
-        cameraRequestAttempts,
-        note: 'An ideal environment-facing request does not guarantee that the selected camera is the passthrough camera.',
-        stream: streamSummary,
-        track: selectedTrack,
-        availableVideoInputs,
-        deviceProbes,
-      };
-      status.textContent = 'Quest camera probe complete; test streams stopped. See per-camera results below.';
-    } catch (error) {
-      report = {
-        success: false,
-        secureContext: window.isSecureContext,
-        userAgent: navigator.userAgent,
-        cameraRequestAttempts,
-        error: describeError(error),
-      };
-      status.textContent = `Quest camera probe failed: ${report.error.message}`;
-    } finally {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-      }
-      if (report?.success && cameraRequestAttempts.length > 1) {
-        status.textContent = 'Probe used a fallback request; compare per-camera labels and facing modes below. Streams stopped.';
-      }
-      questCameraReport.textContent = JSON.stringify(report, null, 2);
-      questCameraTestButton.disabled = false;
-    }
-  });
   const updateStartAvailability = () => {
     const canStart = sceneReady && (!ENABLE_TRACKING || (supportCheckComplete && arSupported));
     startButton.disabled = !canStart;
@@ -339,7 +171,7 @@ document.addEventListener('DOMContentLoaded', () => {
       startupStage = 'validating AR session';
       const imageTrackingEnabled = xrSession.enabledFeatures?.includes('image-tracking') ?? false;
       const cameraAccessEnabled = xrSession.enabledFeatures?.includes('camera-access') ?? false;
-      const questCameraTracking = isQuestBrowser && !imageTrackingEnabled && !cameraAccessEnabled;
+      const questCameraTracking = questCameraQRTracker.shouldUseFallback(xrSession.enabledFeatures);
       const domOverlayEnabled = Boolean(xrSession.domOverlayState);
       if (!imageTrackingEnabled && !cameraAccessEnabled && !questCameraTracking) {
         await xrSession.end();
